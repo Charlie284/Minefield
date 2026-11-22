@@ -2,17 +2,12 @@
 
 A native macOS take on classic Minesweeper, built with SwiftUI and AppKit. The first clear always protects the selected tile and its neighbors, so every board starts from information rather than luck.
 
-## Play
+## Requirements
 
-- Click a tile to clear it.
-- Right-click a tile to place or remove a flag.
-- Click a revealed number to clear its neighbors once the matching flags are placed.
-- Use the arrow keys to select tiles, Space or Return to clear, and F to flag.
-- Press Command-N for a fresh board. Command-1, Command-2, and Command-3 select the three difficulty levels.
+- macOS 14 (Sonoma) or later
+- Xcode 15 or later with the Swift 6 toolchain
 
 ## Run locally
-
-Requires macOS 14 or later and Xcode.
 
 ```sh
 swift run Minefield
@@ -32,3 +27,59 @@ open dist/Minefield.app
 ```
 
 The output bundle is suitable for local use. It is not Developer ID signed or notarized for distribution.
+
+## How to play
+
+The goal is to reveal every tile that is not a mine. Flag the tiles you believe are mines; the counter in the header shows how many mines remain unflagged.
+
+| Action | Mouse | Keyboard |
+| --- | --- | --- |
+| Clear a tile | Left-click | Arrow keys to select, then Space or Return |
+| Place or remove a flag | Right-click | Arrow keys to select, then `F` |
+| Chord (clear neighbors of a revealed number once the matching flags are placed) | Click the revealed number | Space or Return on it |
+| New game | Face button in the header | `⌘N` |
+| Change difficulty | Segmented control | `⌘1` Beginner, `⌘2` Intermediate, `⌘3` Expert |
+
+### Difficulty levels
+
+| Level | Board | Mines |
+| --- | --- | --- |
+| Beginner | 9 × 9 | 10 |
+| Intermediate | 16 × 16 | 40 |
+| Expert | 30 × 16 | 99 |
+
+### Rules and behaviors
+
+- **First-clear protection.** Mines are placed after your first clear, never on the selected tile. When there is room, all of its neighbors are kept safe too, so the first move reveals a useful opening.
+- **Flood fill.** Clearing a tile with zero adjacent mines recursively clears its neighbors, opening empty regions in one move.
+- **Chording.** Re-clearing a revealed number clears its unflagged neighbors when the number of adjacent flags exactly equals the number. A wrong flag turns a chord into a mine hit.
+- **Win condition.** Every non-mine tile revealed. Remaining mines are flagged automatically and the timer stops at its final value (capped at 999 seconds).
+- **Losing.** Revealing a mine reveals all mines and marks the exploded tile.
+
+## Project layout
+
+```
+Package.swift              SwiftPM manifest (executable + library + tests)
+Sources/
+  MinefieldCore/           Pure game engine, no UI dependencies
+    GameBoard.swift        Board state machine: cells, mines, reveal, chord, win/loss
+    Difficulty.swift       Board presets (dimensions and mine counts)
+  Minefield/               macOS app target
+    MinefieldApp.swift     @main entry point, window setup, menu commands
+    GameViewModel.swift    @MainActor ObservableObject: board + timer for SwiftUI
+    ContentView.swift      Layout: title bar, controls, board, help text
+    BoardCanvas.swift      NSViewRepresentable grid renderer and input handling
+Tests/
+  MinefieldCoreTests/      Engine tests (swift-testing)
+Support/
+  Info.plist               App bundle metadata used by build-app.sh
+scripts/
+  build-app.sh             Release build + ad-hoc signed .app bundle in dist/
+dist/                      Build output (gitignored)
+```
+
+`MinefieldCore` is a standalone library product. The app target depends on it, so the engine can be tested and reused without the UI. See [docs/architecture.md](docs/architecture.md) for how the pieces fit together.
+
+## Development
+
+The engine is a value-type state machine: `GameBoard` is a `struct` whose `reveal(at:)` and `toggleFlag(at:)` are the only mutating entry points, and `GameViewModel` republishes it for SwiftUI. Tests use the [`swift-testing`](https://developer.apple.com/xcode/swift-testing/) framework (`@Suite`/`@Test`/`#expect`) and run against `MinefieldCore` only — `swift test` needs no display or simulator.

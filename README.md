@@ -2,6 +2,17 @@
 
 A native macOS take on classic Minesweeper, built with SwiftUI and AppKit. The first clear always protects the selected tile and its neighbors, so every board starts from information rather than luck.
 
+![Minefield mid-game on the Beginner board](docs/screenshots/minefield-playing.png)
+
+<details>
+<summary>More screenshots</summary>
+
+| Expert board | Game over |
+| --- | --- |
+| ![Expert board filling the window](docs/screenshots/minefield-expert.png) | ![All mines revealed after a loss](docs/screenshots/minefield-gameover.png) |
+
+</details>
+
 ## Requirements
 
 - macOS 14 (Sonoma) or later
@@ -30,15 +41,17 @@ The output bundle is suitable for local use. It is not Developer ID signed or no
 
 ## How to play
 
-The goal is to reveal every tile that is not a mine. Flag the tiles you believe are mines; the counter in the header shows how many mines remain unflagged.
+The goal is to reveal every tile that is not a mine. Flag the tiles you believe are mines; the counter in the toolbar shows how many mines remain unflagged.
 
 | Action | Mouse | Keyboard |
 | --- | --- | --- |
 | Clear a tile | Left-click | Arrow keys to select, then Space or Return |
 | Place or remove a flag | Right-click | Arrow keys to select, then `F` |
 | Chord (clear neighbors of a revealed number once the matching flags are placed) | Click the revealed number | Space or Return on it |
-| New game | Face button in the header | `⌘N` |
-| Change difficulty | Segmented control | `⌘1` Beginner, `⌘2` Intermediate, `⌘3` Expert |
+| New game | Face button in the toolbar | `⌘N` |
+| Change difficulty | Segmented control in the toolbar | `⌘1` Beginner, `⌘2` Intermediate, `⌘3` Expert |
+
+The game is also playable through VoiceOver: the board exposes one element per tile — navigate to a tile and press it to reveal, or use the "Toggle flag" rotor action.
 
 ### Difficulty levels
 
@@ -67,12 +80,16 @@ Sources/
   Minefield/               macOS app target
     MinefieldApp.swift     @main entry point, window setup, menu commands
     GameViewModel.swift    @MainActor ObservableObject: board + timer for SwiftUI
-    ContentView.swift      Layout: title bar, controls, board, help text
-    BoardCanvas.swift      NSViewRepresentable grid renderer and input handling
+    ContentView.swift      Layout: toolbar, board, status footer
+    BoardCanvas.swift      NSViewRepresentable grid renderer, input, accessibility
 Tests/
   MinefieldCoreTests/      Engine tests (swift-testing)
 Support/
   Info.plist               App bundle metadata used by build-app.sh
+docs/
+  architecture.md          Module overview and data flow
+  screenshots/             README screenshots
+  release-checklist.md     Pre-release audit evidence and remaining steps
 scripts/
   build-app.sh             Release build + ad-hoc signed .app bundle in dist/
 dist/                      Build output (gitignored)
@@ -83,3 +100,7 @@ dist/                      Build output (gitignored)
 ## Development
 
 The engine is a value-type state machine: `GameBoard` is a `struct` whose `reveal(at:)` and `toggleFlag(at:)` are the only mutating entry points, and `GameViewModel` republishes it for SwiftUI. Tests use the [`swift-testing`](https://developer.apple.com/xcode/swift-testing/) framework (`@Suite`/`@Test`/`#expect`) and run against `MinefieldCore` only — `swift test` needs no display or simulator.
+
+## License
+
+No license has been chosen yet — the repository is private while that is decided. Candidate licenses and the full release-readiness audit are in [docs/release-checklist.md](docs/release-checklist.md).

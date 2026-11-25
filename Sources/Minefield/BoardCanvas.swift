@@ -27,7 +27,9 @@ struct BoardCanvas: NSViewRepresentable {
 }
 
 final class MineBoardView: NSView {
-  var board = GameBoard(difficulty: .beginner)
+  var board = GameBoard(difficulty: .beginner) {
+    didSet { NSAccessibility.post(element: self, notification: .layoutChanged) }
+  }
   var tileSize: CGFloat = 30
   var onReveal: ((Coordinate) -> Void)?
   var onFlag: ((Coordinate) -> Void)?
@@ -35,12 +37,24 @@ final class MineBoardView: NSView {
   private var hoveredCell: Coordinate?
   private var selectedCell = Coordinate(column: 0, row: 0)
   private var trackingAreaReference: NSTrackingArea?
+  private var cellElements: [CellAccessibilityElement] = []
+  private var cellElementBoardSize = (width: 0, height: 0)
 
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
   override var focusRingType: NSFocusRingType {
     get { .none }
     set {}
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window != nil {
+      DispatchQueue.main.async { [weak self] in
+        guard let self, let window = self.window else { return }
+        window.makeFirstResponder(self)
+      }
+    }
   }
 
   override func updateTrackingAreas() {
@@ -116,12 +130,53 @@ final class MineBoardView: NSView {
     }
   }
 
+  override func isAccessibilityElement() -> Bool {
+    true
+  }
+
   override func accessibilityRole() -> NSAccessibility.Role? {
     .group
   }
 
   override func accessibilityLabel() -> String? {
     "Minefield board, \(board.width) columns by \(board.height) rows"
+  }
+
+  override func accessibilityChildren() -> [Any]? {
+    if cellElementBoardSize != (board.width, board.height) {
+      cellElementBoardSize = (board.width, board.height)
+      cellElements = (0..<board.height).flatMap { row in
+        (0..<board.width).map { column in
+          CellAccessibilityElement(
+            coordinate: Coordinate(column: column, row: row),
+            view: self
+          )
+        }
+      }
+    }
+    return cellElements
+  }
+
+  fileprivate func cellAccessibilityLabel(at coordinate: Coordinate) -> String {
+    let position = "Row \(coordinate.row + 1), column \(coordinate.column + 1)"
+    let cell = board[coordinate]
+    let state: String
+    if cell.isFlagged && !cell.isRevealed {
+      state = "flagged"
+    } else if cell.isRevealed {
+      if cell.isMine {
+        state = "mine"
+      } else if cell.adjacentMineCount > 0 {
+        state =
+          cell.adjacentMineCount == 1
+          ? "1 adjacent mine" : "\(cell.adjacentMineCount) adjacent mines"
+      } else {
+        state = "empty"
+      }
+    } else {
+      state = "hidden"
+    }
+    return "\(position), \(state)"
   }
 
   private func updateHover(with event: NSEvent) {
@@ -146,12 +201,12 @@ final class MineBoardView: NSView {
     return board.contains(coordinate) ? coordinate : nil
   }
 
-  private func cellRect(at coordinate: Coordinate) -> NSRect {
+  fileprivate func cellRect(at coordinate: Coordinate) -> NSRect {
     NSRect(
-      x: CGFloat(coordinate.column) * tileSize + 1,
-      y: CGFloat(coordinate.row) * tileSize + 1,
-      width: tileSize - 2,
-      height: tileSize - 2
+      x: CGFloat(coordinate.column) * tileSize + 1.5,
+      y: CGFloat(coordinate.row) * tileSize + 1.5,
+      width: tileSize - 3,
+      height: tileSize - 3
     )
   }
 
@@ -184,15 +239,21 @@ final class MineBoardView: NSView {
 
     if window?.firstResponder === self && coordinate == selectedCell {
       let focus = NSBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), xRadius: 4, yRadius: 4)
-      NSColor.controlAccentColor.withAlphaComponent(0.9).setStroke()
+      NSColor.keyboardFocusIndicatorColor.setStroke()
       focus.lineWidth = 2
       focus.stroke()
     }
   }
 
+  private lazy var numberFont: NSFont = {
+    let base = NSFont.systemFont(ofSize: 15, weight: .bold)
+    return base.fontDescriptor.withDesign(.rounded)
+      .flatMap { NSFont(descriptor: $0, size: 15) } ?? base
+  }()
+
   private func drawNumber(_ number: Int, in rect: NSRect) {
     let text = String(number) as NSString
-    let font = NSFont.monospacedSystemFont(ofSize: 15, weight: .bold)
+    let font = numberFont
     let attributes: [NSAttributedString.Key: Any] = [
       .font: font,
       .foregroundColor: numberColor(number),
@@ -209,27 +270,22 @@ final class MineBoardView: NSView {
   }
 
   private func drawFlag(in rect: NSRect) {
-    let pole = NSBezierPath()
-    pole.move(to: NSPoint(x: rect.midX - 2, y: rect.minY + 8))
-    pole.line(to: NSPoint(x: rect.midX - 2, y: rect.maxY - 7))
-    pole.lineWidth = 2
-    flagPoleColor.setStroke()
-    pole.stroke()
-
-    let base = NSBezierPath()
-    base.move(to: NSPoint(x: rect.midX - 7, y: rect.maxY - 7))
-    base.line(to: NSPoint(x: rect.midX + 5, y: rect.maxY - 7))
-    base.lineWidth = 2
-    flagPoleColor.setStroke()
-    base.stroke()
-
-    let flag = NSBezierPath()
-    flag.move(to: NSPoint(x: rect.midX - 1, y: rect.minY + 7))
-    flag.line(to: NSPoint(x: rect.midX + 8, y: rect.minY + 11))
-    flag.line(to: NSPoint(x: rect.midX - 1, y: rect.minY + 15))
-    flag.close()
-    NSColor.systemRed.setFill()
-    flag.fill()
+    let configuration = NSImage.SymbolConfiguration(
+      pointSize: rect.height * 0.62, weight: .semibold
+    ).applying(.init(paletteColors: [.systemRed]))
+    guard
+      let image = NSImage(systemSymbolName: "flag.fill", accessibilityDescription: nil)?
+        .withSymbolConfiguration(configuration)
+    else { return }
+    let size = image.size
+    image.draw(
+      in: NSRect(
+        x: rect.midX - size.width / 2,
+        y: rect.midY - size.height / 2,
+        width: size.width,
+        height: size.height
+      )
+    )
   }
 
   private func drawMine(in rect: NSRect, exploded: Bool) {
@@ -291,31 +347,77 @@ final class MineBoardView: NSView {
   }
 
   private var hiddenTopColor: NSColor {
-    isDark ? NSColor(white: 0.27, alpha: 1) : NSColor(white: 0.92, alpha: 1)
+    isDark ? NSColor(white: 0.30, alpha: 1) : NSColor(white: 0.97, alpha: 1)
   }
   private var hiddenBottomColor: NSColor {
-    isDark ? NSColor(white: 0.18, alpha: 1) : NSColor(white: 0.80, alpha: 1)
+    isDark ? NSColor(white: 0.21, alpha: 1) : NSColor(white: 0.85, alpha: 1)
   }
   private var hiddenHoverTopColor: NSColor {
-    NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.65 : 0.42)
+    isDark ? NSColor(white: 0.37, alpha: 1) : NSColor(white: 1.0, alpha: 1)
   }
   private var hiddenHoverBottomColor: NSColor {
-    NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.38 : 0.20)
+    isDark ? NSColor(white: 0.27, alpha: 1) : NSColor(white: 0.90, alpha: 1)
   }
   private var hiddenBorderColor: NSColor {
-    isDark ? NSColor.white.withAlphaComponent(0.09) : NSColor.black.withAlphaComponent(0.13)
+    isDark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.15)
   }
   private var revealedColor: NSColor {
-    isDark ? NSColor(white: 0.11, alpha: 0.84) : NSColor(white: 0.95, alpha: 0.88)
+    isDark ? NSColor(white: 0.10, alpha: 0.85) : NSColor(white: 0.93, alpha: 0.9)
   }
   private var revealedBorderColor: NSColor {
-    isDark ? NSColor.white.withAlphaComponent(0.055) : NSColor.black.withAlphaComponent(0.07)
+    isDark ? NSColor.white.withAlphaComponent(0.055) : NSColor.black.withAlphaComponent(0.08)
   }
   private var mineColor: NSColor {
     isDark ? NSColor(white: 0.88, alpha: 1) : NSColor(white: 0.20, alpha: 1)
   }
-  private var flagPoleColor: NSColor {
-    isDark ? NSColor(white: 0.88, alpha: 1) : NSColor(white: 0.28, alpha: 1)
-  }
   private var textColor: NSColor { isDark ? .white : .black }
+}
+
+private final class CellAccessibilityElement: NSAccessibilityElement {
+  weak var view: MineBoardView?
+  let coordinate: Coordinate
+
+  init(coordinate: Coordinate, view: MineBoardView) {
+    self.coordinate = coordinate
+    self.view = view
+    super.init()
+    setAccessibilityRole(.button)
+    setAccessibilityEnabled(true)
+    setAccessibilityParent(view)
+    setAccessibilityFrameInParentSpace(
+      MainActor.assumeIsolated { view.cellRect(at: coordinate) })
+  }
+
+  override func accessibilityLabel() -> String? {
+    let view = self.view
+    let coordinate = self.coordinate
+    return MainActor.assumeIsolated {
+      view?.cellAccessibilityLabel(at: coordinate)
+    }
+  }
+
+  override func accessibilityPerformPress() -> Bool {
+    let view = self.view
+    let coordinate = self.coordinate
+    MainActor.assumeIsolated {
+      view?.onReveal?(coordinate)
+    }
+    return true
+  }
+
+  override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+    [
+      NSAccessibilityCustomAction(
+        name: "Toggle flag", target: self, selector: #selector(toggleFlagAction))
+    ]
+  }
+
+  @objc private func toggleFlagAction() -> Bool {
+    let view = self.view
+    let coordinate = self.coordinate
+    MainActor.assumeIsolated {
+      view?.onFlag?(coordinate)
+    }
+    return true
+  }
 }

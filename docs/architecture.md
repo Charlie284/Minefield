@@ -35,10 +35,12 @@ everything is derived from board state.
   phase. Starts the clock on the first reveal and freezes it when the board
   finishes.
 - **`ContentView`** — the SwiftUI layout and the 0.5 s `Timer` publisher that
-  drives `tick(at:)`.
+  drives `tick(at:)`. Difficulty picker, mine/time counters, and the new-game
+  face button live in the `.toolbar`; a status footer carries hints.
 - **`BoardCanvas`** — an `NSViewRepresentable` wrapping `MineBoardView`, a
   custom `NSView` that draws every cell with `draw(_:)` and translates mouse
-  and key events into `onReveal`/`onFlag` callbacks.
+  and key events into `onReveal`/`onFlag` callbacks. It also exposes one
+  `NSAccessibilityElement` per cell so VoiceOver can reveal and flag tiles.
 
 ## Data flow
 
@@ -87,8 +89,16 @@ remains, auto-flagging all mines.
 `MineBoardView` is a flipped (`isFlipped`), first-responder `NSView` with an
 `NSTrackingArea` for hover. Left-click reveals, right-click flags, and arrow
 keys move a keyboard selection cursor that Space/Return reveal and `F` flags.
-The view declares an accessibility role/label describing the board
-dimensions.
+The view takes keyboard focus when it enters a window, so the board is
+playable without clicking first.
+
+For accessibility the view is a group element ("9 columns by 9 rows") whose
+children are one `CellAccessibilityElement` per tile, rebuilt whenever the
+board dimensions change. Each cell reports a role of button and a label like
+"Row 3, column 5, 2 adjacent mines"; `accessibilityPerformPress` reveals and
+a custom "Toggle flag" action flags. AX attribute requests are nonisolated
+on a `@MainActor` view, so callbacks that touch view state run inside
+`MainActor.assumeIsolated` (AppKit always serves them on the main thread).
 
 ## Timing
 

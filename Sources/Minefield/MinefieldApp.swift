@@ -9,9 +9,9 @@ struct MinefieldApp: App {
     WindowGroup {
       ContentView()
         .environmentObject(game)
-        .frame(minWidth: 560, minHeight: 590)
+        .frame(minWidth: 560, minHeight: 460)
     }
-    .defaultSize(width: 760, height: 720)
+    .defaultSize(width: 700, height: 560)
     .windowResizability(.contentMinSize)
     .commands {
       CommandGroup(replacing: .newItem) {

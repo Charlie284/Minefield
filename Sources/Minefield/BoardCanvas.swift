@@ -75,7 +75,9 @@ final class MineBoardView: NSView {
 
   override func becomeFirstResponder() -> Bool {
     guard super.becomeFirstResponder() else { return false }
-    scrollSelectionIntoView()
+    if window?.currentEvent?.type == .keyDown {
+      scrollSelectionIntoView()
+    }
     needsDisplay = true
     return true
   }
@@ -241,7 +243,7 @@ final class MineBoardView: NSView {
     return board.contains(coordinate) ? coordinate : nil
   }
 
-  fileprivate func cellRect(at coordinate: Coordinate) -> NSRect {
+  func cellRect(at coordinate: Coordinate) -> NSRect {
     NSRect(
       x: CGFloat(coordinate.column) * tileSize + 1.5,
       y: CGFloat(coordinate.row) * tileSize + 1.5,

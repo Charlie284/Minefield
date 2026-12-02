@@ -50,6 +50,9 @@ func mouseClickKeepsTileVisible(rightClick: Bool) throws {
   if rightClick {
     board.rightMouseDown(with: event)
   } else {
+    // AppKit makes the clicked view first responder before sending a left mouse-down.
+    try #require(window.makeFirstResponder(board))
+    #expect(scrollView.documentVisibleRect == viewport)
     board.mouseDown(with: event)
   }
 
@@ -57,4 +60,5 @@ func mouseClickKeepsTileVisible(rightClick: Bool) throws {
   #expect(revealed == (rightClick ? nil : clicked))
   #expect(flagged == (rightClick ? clicked : nil))
   #expect(scrollView.documentVisibleRect.contains(tile))
+  #expect(scrollView.documentVisibleRect == viewport)
 }

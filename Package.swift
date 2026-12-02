@@ -21,5 +21,9 @@ let package = Package(
       name: "MinefieldCoreTests",
       dependencies: ["MinefieldCore"]
     ),
+    .testTarget(
+      name: "MinefieldTests",
+      dependencies: ["Minefield", "MinefieldCore"]
+    ),
   ]
 )

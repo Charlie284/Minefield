@@ -6,7 +6,7 @@ struct MinefieldApp: App {
   @StateObject private var game = GameViewModel()
 
   var body: some Scene {
-    WindowGroup {
+    Window("Minefield", id: "game") {
       ContentView()
         .environmentObject(game)
         .frame(minWidth: 560, minHeight: 460)

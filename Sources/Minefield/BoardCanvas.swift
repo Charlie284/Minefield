@@ -28,7 +28,24 @@ struct BoardCanvas: NSViewRepresentable {
 
 final class MineBoardView: NSView {
   var board = GameBoard(difficulty: .beginner) {
-    didSet { NSAccessibility.post(element: self, notification: .layoutChanged) }
+    didSet {
+      if board.width != oldValue.width || board.height != oldValue.height {
+        selectedCell = clampedSelection(column: selectedCell.column, row: selectedCell.row)
+        hoveredCell = nil
+        for element in cellElements {
+          element.view = nil
+          element.setAccessibilityEnabled(false)
+        }
+        cellElements.removeAll()
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.window?.firstResponder === self else { return }
+          self.scrollSelectionIntoView()
+        }
+      }
+      if board.phase != oldValue.phase || board.cells != oldValue.cells {
+        NSAccessibility.post(element: self, notification: .layoutChanged)
+      }
+    }
   }
   var tileSize: CGFloat = 30
   var onReveal: ((Coordinate) -> Void)?
@@ -38,7 +55,6 @@ final class MineBoardView: NSView {
   private var selectedCell = Coordinate(column: 0, row: 0)
   private var trackingAreaReference: NSTrackingArea?
   private var cellElements: [CellAccessibilityElement] = []
-  private var cellElementBoardSize = (width: 0, height: 0)
 
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
@@ -55,6 +71,19 @@ final class MineBoardView: NSView {
         window.makeFirstResponder(self)
       }
     }
+  }
+
+  override func becomeFirstResponder() -> Bool {
+    guard super.becomeFirstResponder() else { return false }
+    scrollSelectionIntoView()
+    needsDisplay = true
+    return true
+  }
+
+  override func resignFirstResponder() -> Bool {
+    guard super.resignFirstResponder() else { return false }
+    needsDisplay = true
+    return true
   }
 
   override func updateTrackingAreas() {
@@ -143,8 +172,7 @@ final class MineBoardView: NSView {
   }
 
   override func accessibilityChildren() -> [Any]? {
-    if cellElementBoardSize != (board.width, board.height) {
-      cellElementBoardSize = (board.width, board.height)
+    if cellElements.isEmpty {
       cellElements = (0..<board.height).flatMap { row in
         (0..<board.width).map { column in
           CellAccessibilityElement(
@@ -157,7 +185,8 @@ final class MineBoardView: NSView {
     return cellElements
   }
 
-  fileprivate func cellAccessibilityLabel(at coordinate: Coordinate) -> String {
+  fileprivate func cellAccessibilityLabel(at coordinate: Coordinate) -> String? {
+    guard board.contains(coordinate) else { return nil }
     let position = "Row \(coordinate.row + 1), column \(coordinate.column + 1)"
     let cell = board[coordinate]
     let state: String
@@ -187,10 +216,21 @@ final class MineBoardView: NSView {
   }
 
   private func moveSelection(column: Int, row: Int) {
-    selectedCell = Coordinate(
-      column: min(board.width - 1, max(0, selectedCell.column + column)),
-      row: min(board.height - 1, max(0, selectedCell.row + row))
+    selectedCell = clampedSelection(
+      column: selectedCell.column + column, row: selectedCell.row + row
     )
+    scrollSelectionIntoView()
+  }
+
+  private func clampedSelection(column: Int, row: Int) -> Coordinate {
+    Coordinate(
+      column: min(board.width - 1, max(0, column)),
+      row: min(board.height - 1, max(0, row))
+    )
+  }
+
+  private func scrollSelectionIntoView() {
+    scrollToVisible(cellRect(at: selectedCell))
   }
 
   private func coordinate(at point: NSPoint) -> Coordinate? {
@@ -384,8 +424,15 @@ private final class CellAccessibilityElement: NSAccessibilityElement {
     setAccessibilityRole(.button)
     setAccessibilityEnabled(true)
     setAccessibilityParent(view)
-    setAccessibilityFrameInParentSpace(
-      MainActor.assumeIsolated { view.cellRect(at: coordinate) })
+  }
+
+  override func accessibilityFrame() -> NSRect {
+    let view = self.view
+    let coordinate = self.coordinate
+    return MainActor.assumeIsolated {
+      guard let view, let window = view.window else { return .zero }
+      return window.convertToScreen(view.convert(view.cellRect(at: coordinate), to: nil))
+    }
   }
 
   override func accessibilityLabel() -> String? {
@@ -399,10 +446,13 @@ private final class CellAccessibilityElement: NSAccessibilityElement {
   override func accessibilityPerformPress() -> Bool {
     let view = self.view
     let coordinate = self.coordinate
-    MainActor.assumeIsolated {
-      view?.onReveal?(coordinate)
+    return MainActor.assumeIsolated {
+      guard let view, view.board.contains(coordinate), let onReveal = view.onReveal else {
+        return false
+      }
+      onReveal(coordinate)
+      return true
     }
-    return true
   }
 
   override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
@@ -415,9 +465,12 @@ private final class CellAccessibilityElement: NSAccessibilityElement {
   @objc private func toggleFlagAction() -> Bool {
     let view = self.view
     let coordinate = self.coordinate
-    MainActor.assumeIsolated {
-      view?.onFlag?(coordinate)
+    return MainActor.assumeIsolated {
+      guard let view, view.board.contains(coordinate), let onFlag = view.onFlag else {
+        return false
+      }
+      onFlag(coordinate)
+      return true
     }
-    return true
   }
 }

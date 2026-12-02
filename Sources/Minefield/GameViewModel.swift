@@ -4,13 +4,19 @@ import MinefieldCore
 
 @MainActor
 final class GameViewModel: ObservableObject {
+  private static let difficultyKey = "lastDifficulty"
+
   @Published private(set) var board: GameBoard
   @Published private(set) var difficulty: Difficulty
   @Published private(set) var elapsedSeconds = 0
 
+  private let defaults: UserDefaults
   private var startedAt: Date?
 
-  init(difficulty: Difficulty = .beginner) {
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    let difficulty = defaults.string(forKey: Self.difficultyKey)
+      .flatMap(Difficulty.init(rawValue:)) ?? .beginner
     self.difficulty = difficulty
     self.board = GameBoard(difficulty: difficulty)
   }
@@ -45,6 +51,7 @@ final class GameViewModel: ObservableObject {
   func newGame(difficulty: Difficulty? = nil) {
     if let difficulty {
       self.difficulty = difficulty
+      defaults.set(difficulty.rawValue, forKey: Self.difficultyKey)
     }
     board = GameBoard(difficulty: self.difficulty)
     startedAt = nil

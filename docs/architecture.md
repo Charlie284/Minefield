@@ -28,12 +28,13 @@ everything is derived from board state.
 ### Minefield app (`Sources/Minefield`)
 
 - **`MinefieldApp`** (`@main`) — owns the single `GameViewModel` as a
-  `@StateObject`, configures the window, and installs menu commands
+  `@StateObject`, configures the single game window, and installs menu commands
   (`⌘N` new game, `⌘1/2/3` difficulty).
 - **`GameViewModel`** (`@MainActor ObservableObject`) — wraps a `GameBoard`,
   exposes `board`, `difficulty`, `elapsedSeconds`, and status text/symbols per
   phase. Starts the clock on the first reveal and freezes it when the board
-  finishes.
+  finishes. Only the last difficulty is stored in `UserDefaults`; a relaunch
+  begins with a fresh board.
 - **`ContentView`** — the SwiftUI layout and the 0.5 s `Timer` publisher that
   drives `tick(at:)`. Difficulty picker, mine/time counters, and the new-game
   face button live in the `.toolbar`; a status footer carries hints.
@@ -89,12 +90,15 @@ remains, auto-flagging all mines.
 `MineBoardView` is a flipped (`isFlipped`), first-responder `NSView` with an
 `NSTrackingArea` for hover. Left-click reveals, right-click flags, and arrow
 keys move a keyboard selection cursor that Space/Return reveal and `F` flags.
+The view scrolls the selected tile into view and clamps the selection when the
+board dimensions change.
 The view takes keyboard focus when it enters a window, so the board is
 playable without clicking first.
 
 For accessibility the view is a group element ("9 columns by 9 rows") whose
-children are one `CellAccessibilityElement` per tile, rebuilt whenever the
-board dimensions change. Each cell reports a role of button and a label like
+children are one `CellAccessibilityElement` per tile. Changing the board
+dimensions invalidates the previous elements, including any retained by an
+accessibility client. Each cell reports a role of button and a label like
 "Row 3, column 5, 2 adjacent mines"; `accessibilityPerformPress` reveals and
 a custom "Toggle flag" action flags. AX attribute requests are nonisolated
 on a `@MainActor` view, so callbacks that touch view state run inside
@@ -111,7 +115,7 @@ and clamps the display to 0–999.
 
 `Package.swift` produces an executable (`Minefield`), a reusable library
 (`MinefieldCore`), and a test target. `scripts/build-app.sh` runs a release
-build with SwiftPM/clang module caches redirected to `/tmp`, assembles
-`dist/Minefield.app` (binary + `Support/Info.plist`), ad-hoc code-signs it
+build with the standard SwiftPM settings, assembles `dist/Minefield.app` with
+the binary, metadata, and icon, ad-hoc code-signs it
 (`codesign --sign -`), and verifies the signature. The bundle runs locally but
 is not notarized.

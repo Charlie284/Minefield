@@ -16,7 +16,10 @@ A native macOS take on classic Minesweeper, built with SwiftUI and AppKit. The f
 ## Requirements
 
 - macOS 14 (Sonoma) or later
-- Xcode 15 or later with the Swift 6 toolchain
+- A Swift 6 toolchain (included with Xcode 16 and later)
+
+See the [release checklist](docs/release-checklist.md) for the macOS and Xcode
+versions verified for the packaged app.
 
 ## Run locally
 
@@ -39,6 +42,9 @@ open dist/Minefield.app
 
 The output bundle is suitable for local use. It is not Developer ID signed or notarized for distribution.
 
+To regenerate the bundled icon artwork, run `python3 scripts/generate-icon.py`
+in an environment with Pillow installed. A normal app build uses the checked-in icon.
+
 ## How to play
 
 The goal is to reveal every tile that is not a mine. Flag the tiles you believe are mines; the counter in the toolbar shows how many mines remain unflagged.
@@ -52,6 +58,8 @@ The goal is to reveal every tile that is not a mine. Flag the tiles you believe 
 | Change difficulty | Segmented control in the toolbar | `⌘1` Beginner, `⌘2` Intermediate, `⌘3` Expert |
 
 The game is also playable through VoiceOver: the board exposes one element per tile — navigate to a tile and press it to reveal, or use the "Toggle flag" rotor action.
+
+Minefield remembers the last selected difficulty. Relaunching starts a fresh game at that difficulty.
 
 ### Difficulty levels
 
@@ -84,12 +92,11 @@ Sources/
     BoardCanvas.swift      NSViewRepresentable grid renderer, input, accessibility
 Tests/
   MinefieldCoreTests/      Engine tests (swift-testing)
-Support/
-  Info.plist               App bundle metadata used by build-app.sh
+Support/                   App bundle metadata and icon
 docs/
   architecture.md          Module overview and data flow
   screenshots/             README screenshots
-  release-checklist.md     Pre-release audit evidence and remaining steps
+  release-checklist.md     Verification steps for a macOS release
 scripts/
   build-app.sh             Release build + ad-hoc signed .app bundle in dist/
 dist/                      Build output (gitignored)
@@ -103,4 +110,4 @@ The engine is a value-type state machine: `GameBoard` is a `struct` whose `revea
 
 ## License
 
-No license has been chosen yet — the repository is private while that is decided. Candidate licenses and the full release-readiness audit are in [docs/release-checklist.md](docs/release-checklist.md).
+Minefield is available under the [MIT License](LICENSE).

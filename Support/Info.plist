@@ -8,6 +8,8 @@
     <string>Minefield</string>
     <key>CFBundleExecutable</key>
     <string>Minefield</string>
+    <key>CFBundleIconFile</key>
+    <string>Minefield.icns</string>
     <key>CFBundleIdentifier</key>
     <string>com.charlieharper.Minefield</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -24,6 +26,8 @@
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>© 2026 Charlie Harper</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>

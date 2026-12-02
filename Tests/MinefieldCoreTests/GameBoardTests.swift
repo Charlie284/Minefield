@@ -100,4 +100,78 @@ struct GameBoardTests {
     #expect(board.phase == .won)
     #expect(!board.cells.contains { !$0.isMine && !$0.isRevealed })
   }
+
+  @Test("Chording with the right count but a wrong flag hits a mine")
+  func chordWithWrongFlagLoses() {
+    let mine = Coordinate(column: 0, row: 0)
+    let center = Coordinate(column: 1, row: 1)
+    let wrongFlag = Coordinate(column: 2, row: 2)
+    var board = GameBoard(width: 3, height: 3, mineLocations: [mine])
+
+    board.reveal(at: center)
+    board.toggleFlag(at: wrongFlag)
+    board.reveal(at: center)
+
+    #expect(board.phase == .lost(exploded: mine))
+    #expect(board[mine].isRevealed)
+    #expect(!board[wrongFlag].isRevealed)
+  }
+
+  @Test("Chording does nothing when adjacent flags do not match", arguments: [0, 2])
+  func chordWithMismatchedFlagCount(flagCount: Int) {
+    let mine = Coordinate(column: 0, row: 0)
+    let center = Coordinate(column: 1, row: 1)
+    let extraFlag = Coordinate(column: 2, row: 2)
+    var board = GameBoard(width: 3, height: 3, mineLocations: [mine])
+
+    board.reveal(at: center)
+    for flag in [mine, extraFlag].prefix(flagCount) {
+      board.toggleFlag(at: flag)
+    }
+    let cellsBeforeChord = board.cells
+
+    board.reveal(at: center)
+
+    #expect(board.phase == .playing)
+    #expect(board.cells == cellsBeforeChord)
+  }
+
+  @Test("A dense board protects just the first tile when necessary")
+  func denseBoardFirstReveal() {
+    let first = Coordinate(column: 1, row: 0)
+    var board = GameBoard(width: 2, height: 2, mineCount: 3)
+
+    board.reveal(at: first)
+
+    #expect(!board[first].isMine)
+    #expect(board[first].isRevealed)
+    #expect(board.neighbors(of: first).allSatisfy { board[$0].isMine })
+    #expect(board.phase == .won)
+  }
+
+  @Test("Reveal and flag inputs are ignored after the game ends", arguments: [false, true])
+  func finishedBoardIgnoresInput(win: Bool) {
+    let mine = Coordinate(column: 0, row: 0)
+    let safeTiles = [
+      Coordinate(column: 1, row: 0),
+      Coordinate(column: 0, row: 1),
+      Coordinate(column: 1, row: 1),
+    ]
+    var board = GameBoard(width: 2, height: 2, mineLocations: [mine])
+
+    for tile in win ? safeTiles : [mine] {
+      board.reveal(at: tile)
+    }
+    let finishedPhase: GamePhase = win ? .won : .lost(exploded: mine)
+    let finishedCells = board.cells
+    #expect(board.phase == finishedPhase)
+
+    for tile in safeTiles + [mine] {
+      board.reveal(at: tile)
+      board.toggleFlag(at: tile)
+    }
+
+    #expect(board.phase == finishedPhase)
+    #expect(board.cells == finishedCells)
+  }
 }

@@ -113,8 +113,8 @@ final class MineBoardView: NSView {
     guard let coordinate = coordinate(at: convert(event.locationInWindow, from: nil)) else {
       return
     }
-    window?.makeFirstResponder(self)
     selectedCell = coordinate
+    window?.makeFirstResponder(self)
     onReveal?(coordinate)
     needsDisplay = true
   }
@@ -123,8 +123,8 @@ final class MineBoardView: NSView {
     guard let coordinate = coordinate(at: convert(event.locationInWindow, from: nil)) else {
       return
     }
-    window?.makeFirstResponder(self)
     selectedCell = coordinate
+    window?.makeFirstResponder(self)
     onFlag?(coordinate)
     needsDisplay = true
   }
